@@ -8,8 +8,8 @@ const { Error, RangeError, TypeError } = require('../errors');
  */
 exports.MaxBulkDeletableMessageAge = 1_209_600_000;
 
-exports.UserAgent =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) discord/1.0.9210 Chrome/134.0.6998.205 Electron/35.3.0 Safari/537.36';
+exports.BrowserVersion = '160.0.0.0';
+exports.UserAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${exports.BrowserVersion} Safari/537.36`;
 
 /**
  * Chrome TLS ciphers
@@ -1902,6 +1902,7 @@ function createEnum(keys) {
  * @property {SystemMessageType[]} SystemMessageTypes The types of messages that are `System`.
  * @property {Object<TextInputStyle, number>} TextInputStyles The style of a text input component.
  * @property {ThreadChannelTypes[]} ThreadChannelTypes The type of a {@link ThreadChannel} object.
+ * @property {string} BrowserVersion Default browser version used for requests.
  * @property {string} UserAgent The user agent used for requests.
  * @property {Object<VerificationLevel, number>} VerificationLevels
  * The value set for the verification levels for a guild.

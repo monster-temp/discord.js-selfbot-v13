@@ -259,8 +259,13 @@ class Client extends BaseClient {
    * client.login('my token');
    */
   async login(token = this.token) {
-    if (!token || typeof token !== 'string') throw new Error('TOKEN_INVALID');
-    this.token = token = token.replace(/^(Bot|Bearer)\s*/i, '');
+    if (typeof token !== 'string') throw new Error('TOKEN_INVALID');
+    token = token
+      .trim()
+      .replace(/^(Bot|Bearer)(?:\s+|$)/i, '')
+      .trim();
+    if (!token) throw new Error('TOKEN_INVALID');
+    this.token = token;
     this.emit(
       Events.DEBUG,
       `
@@ -269,14 +274,6 @@ class Client extends BaseClient {
       and doing so might potentially get your account banned.
       Use this at your own risk.`,
     );
-    this.emit(
-      Events.DEBUG,
-      `Provided token: ${token
-        .split('.')
-        .map((val, i) => (i > 1 ? val.replace(/./g, '*') : val))
-        .join('.')}`,
-    );
-
     if (this.options.presence) {
       this.options.ws.presence = this.presence._parse(this.options.presence);
     }

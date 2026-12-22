@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { UserAgent } = require('./Constants');
+const { BrowserVersion, UserAgent } = require('./Constants');
 const Intents = require('./Intents');
 
 /**
@@ -194,20 +194,16 @@ class Options extends null {
         capabilities: 0, // https://discord-userdoccers.vercel.app/topics/gateway#gateway-capabilities
         properties: {
           os: 'Windows',
-          browser: 'Discord Client',
+          browser: 'Chrome',
+          device: '',
           release_channel: 'stable',
-          client_version: '1.0.9210',
-          os_version: '10.0.19044',
-          os_arch: 'x64',
-          app_arch: 'x64',
+          os_version: '10',
           system_locale: 'en-US',
           has_client_mods: false,
           client_launch_id: randomUUID(),
           browser_user_agent: UserAgent,
-          browser_version: '35.3.0',
-          os_sdk_version: '19044',
-          client_build_number: 455964,
-          native_build_number: 69976,
+          browser_version: BrowserVersion,
+          client_build_number: 700444,
           client_event_source: null,
           launch_signature: randomUUID(),
           client_heartbeat_session_id: randomUUID(),

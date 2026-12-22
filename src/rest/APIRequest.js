@@ -3,7 +3,7 @@
 const Buffer = require('node:buffer').Buffer;
 const { setTimeout } = require('node:timers');
 const { FormData, buildConnector, Client, ProxyAgent } = require('undici');
-const { ciphers } = require('../util/Constants');
+const { BrowserVersion, UserAgent, ciphers } = require('../util/Constants');
 const Util = require('../util/Util');
 
 let agent = null;
@@ -51,21 +51,24 @@ class APIRequest {
         ? this.client.options.http.api
         : `${this.client.options.http.api}/v${this.client.options.http.version}`;
     const url = API + this.path;
+    const browserMajorVersion = BrowserVersion.split('.')[0];
 
     let headers = {
       accept: '*/*',
       'accept-language': 'en-US',
       priority: 'u=1, i',
       referer: 'https://discord.com/channels/@me',
-      'sec-ch-ua': '"Not:A-Brand";v="24", "Chromium";v="134"',
-      'sec-ch-ua-mobile': '?0',
-      'sec-ch-ua-platform': '"Windows"',
+      ...(this.fullUserAgent === UserAgent && {
+        'sec-ch-ua': `"Chromium";v="${browserMajorVersion}", "Google Chrome";v="${browserMajorVersion}"`,
+        'sec-ch-ua-mobile': '?0',
+        'sec-ch-ua-platform': '"Windows"',
+      }),
       'sec-fetch-dest': 'empty',
       'sec-fetch-mode': 'cors',
       'sec-fetch-site': 'same-origin',
       'x-discord-locale': 'en-US',
       'x-discord-timezone': Intl.DateTimeFormat().resolvedOptions().timeZone,
-      'x-super-properties': `${Buffer.from(JSON.stringify(this.client.options.ws.properties), 'ascii').toString(
+      'x-super-properties': `${Buffer.from(JSON.stringify(this.client.options.ws.properties), 'utf8').toString(
         'base64',
       )}`,
       origin: 'https://discord.com',

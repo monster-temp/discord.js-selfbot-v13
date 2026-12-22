@@ -198,6 +198,7 @@ class WebSocketManager extends EventEmitter {
            */
           this.client.emit(Events.SHARD_DISCONNECT, event, shard.id);
           this.debug(WSCodes[event.code], shard);
+          if (event.code === 4_004 && this.status === Status.READY) this.invalidate();
           return;
         }
 
@@ -266,36 +267,43 @@ class WebSocketManager extends EventEmitter {
    * @returns {Promise<boolean>}
    */
   async reconnect() {
-    if (this.reconnecting || this.status !== Status.READY) return false;
+    if (this.destroyed || this.reconnecting || this.status !== Status.READY) return false;
     this.reconnecting = true;
     try {
       await this.createShards();
     } catch (error) {
       this.debug(`Couldn't reconnect or fetch information about the gateway. ${error}`);
-      if (error.httpStatus !== 401) {
+      if (error.httpStatus !== 401 && error.code !== 'TOKEN_INVALID') {
         this.debug(`Possible network error occurred. Retrying in 5s...`);
         await sleep(5_000);
         this.reconnecting = false;
         return this.reconnect();
       }
-      // If we get an error at this point, it means we cannot reconnect anymore
-      if (this.client.listenerCount(Events.INVALIDATED)) {
-        /**
-         * Emitted when the client's session becomes invalidated.
-         * You are expected to handle closing the process gracefully and preventing a boot loop
-         * if you are listening to this event.
-         * @event Client#invalidated
-         */
-        this.client.emit(Events.INVALIDATED);
-        // Destroy just the shards. This means you have to handle the cleanup yourself
-        this.destroy();
-      } else {
-        this.client.destroy();
-      }
+      this.invalidate();
     } finally {
       this.reconnecting = false;
     }
     return true;
+  }
+
+  /**
+   * Stops reconnecting when Discord rejects the authentication token.
+   * @private
+   */
+  invalidate() {
+    if (this.destroyed) return;
+    if (this.client.listenerCount(Events.INVALIDATED)) {
+      /**
+       * Emitted when the client's session becomes invalidated.
+       * You are expected to handle closing the process gracefully and preventing a boot loop
+       * if you are listening to this event.
+       * @event Client#invalidated
+       */
+      this.client.emit(Events.INVALIDATED);
+      this.destroy();
+    } else {
+      this.client.destroy();
+    }
   }
 
   /**

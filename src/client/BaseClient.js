@@ -18,11 +18,24 @@ class BaseClient extends EventEmitter {
       process.emitWarning('Intents is not available.', 'DeprecationWarning');
     }
 
+    const configuredHeaders = options.http?.headers ?? {};
+    const userAgentKey = Object.keys(configuredHeaders).find(key => key.toLowerCase() === 'user-agent');
+    const configuredUserAgent = configuredHeaders[userAgentKey] ?? options.ws?.properties?.browser_user_agent;
+
     /**
      * The options the client was instantiated with
      * @type {ClientOptions}
      */
     this.options = Util.mergeDefault(Options.createDefault(), options);
+
+    if (typeof configuredUserAgent === 'string' && configuredUserAgent.trim()) {
+      const headers = this.options.http.headers;
+      for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === 'user-agent') delete headers[key];
+      }
+      headers['User-Agent'] = configuredUserAgent;
+      this.options.ws.properties.browser_user_agent = configuredUserAgent;
+    }
 
     /**
      * The REST manager of the client

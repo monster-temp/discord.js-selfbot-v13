@@ -1,12 +1,13 @@
 {
   "name": "discord.js-selfbot-v13",
-  "version": "3.7.1",
+  "version": "3.7.2",
   "description": "An unofficial discord.js fork for creating selfbots",
   "main": "./src/index.js",
   "types": "./typings/index.d.ts",
   "scripts": {
     "all": "npm run build && npm publish",
-    "test": "npm run lint:all && npm run docs:test && npm run test:typescript",
+    "test": "npm run test:auth && npm run lint:all && npm run docs:test && npm run test:typescript",
+    "test:auth": "node --test tests/authentication.test.js",
     "fix:all": "npm run lint:fix && npm run lint:typings:fix && npm run format",
     "test:typescript": "tsc --noEmit && tsd",
     "lint": "eslint .",
@@ -29,7 +30,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/aiko-chan-ai/discord.js-selfbot-v13.git"
+    "url": "git+https://github.com/monster-temp/discord.js-selfbot-v13.git"
   },
   "keywords": [
     "discord.js",
@@ -47,9 +48,9 @@
   "author": "aiko-chan-ai",
   "license": "GNU General Public License v3.0",
   "bugs": {
-    "url": "https://github.com/aiko-chan-ai/discord.js-selfbot-v13/issues"
+    "url": "https://github.com/monster-temp/discord.js-selfbot-v13/issues"
   },
-  "homepage": "https://github.com/aiko-chan-ai/discord.js-selfbot-v13#readme",
+  "homepage": "https://github.com/monster-temp/discord.js-selfbot-v13#readme",
   "dependencies": {
     "@discordjs/builders": "^1.6.3",
     "@discordjs/collection": "^2.1.1",

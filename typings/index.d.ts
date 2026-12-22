@@ -4282,6 +4282,7 @@ export const Constants: {
   TextBasedChannelTypes: TextBasedChannelTypes[];
   TextInputStyles: EnumHolder<typeof TextInputStyles>;
   ThreadChannelTypes: ThreadChannelTypes[];
+  BrowserVersion: string;
   UserAgent: string;
   ciphers: string[];
   VerificationLevels: EnumHolder<typeof VerificationLevels>;
@@ -8117,6 +8118,10 @@ export interface WebSocketProperties {
   os?: string;
   browser?: string;
   device?: string;
+  os_version?: string;
+  browser_version?: string;
+  browser_user_agent?: string;
+  client_build_number?: number;
   /** @deprecated Use {@link os} instead. */
   $os?: string;
   /** @deprecated Use {@link browser} instead. */

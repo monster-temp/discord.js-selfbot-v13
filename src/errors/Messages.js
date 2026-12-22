@@ -8,7 +8,7 @@ const Messages = {
   CLIENT_MISSING_INTENTS: 'Valid intents must be provided for the Client.',
   CLIENT_NOT_READY: action => `The client needs to be logged in to ${action}.`,
 
-  TOKEN_INVALID: 'An invalid token was provided.',
+  TOKEN_INVALID: 'The supplied token is missing, invalid, expired, or has been revoked.',
   TOKEN_MISSING: 'Request to use token, but token was unavailable to the client.',
   TOTPKEY_MISSING: 'Request to use mfa, but TOTPKey was not set in client options.',
 

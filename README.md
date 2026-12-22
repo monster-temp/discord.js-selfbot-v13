@@ -1,9 +1,5 @@
 > [!IMPORTANT]
-> ## Project Archival
-> 
-> **This project is no longer actively maintained and this repository has been archived.**
->
-> You can read the full announcement [here](https://github.com/aiko-chan-ai/discord.js-selfbot-v13/discussions/1743)
+> **This is a public continuation of the original [aiko-chan-ai repository](https://github.com/aiko-chan-ai/discord.js-selfbot-v13).** The upstream project was archived in October 2025. This fork focuses on authentication and compatibility fixes.
 
 <div align="center">
   <br />
@@ -13,8 +9,7 @@
 </div>
 
 > [!CAUTION]
-> **The use of this module under a different name on NPM (or another source besides this Github) is not associated with this library.**
-> **When using these libraries, you accept the risk of exposing your Discord Token.**
+> **Install this fork from this repository. Keep your Discord token private.**
 
 ## About
 
@@ -25,9 +20,7 @@
 
 <div align="center">
   <p>
-    <a href="https://www.npmjs.com/package/discord.js-selfbot-v13"><img src="https://img.shields.io/npm/v/discord.js-selfbot-v13.svg" alt="npm version" /></a>
-    <a href="https://www.npmjs.com/package/discord.js-selfbot-v13"><img src="https://img.shields.io/npm/dt/discord.js-selfbot-v13.svg" alt="npm downloads" /></a>
-    <a href="https://github.com/aiko-chan-ai/discord.js-selfbot-v13/actions"><img src="https://github.com/aiko-chan-ai/discord.js-selfbot-v13/actions/workflows/lint.yml/badge.svg" alt="Tests status" /></a>
+    <a href="https://github.com/monster-temp/discord.js-selfbot-v13/actions"><img src="https://github.com/monster-temp/discord.js-selfbot-v13/actions/workflows/lint.yml/badge.svg" alt="Tests status" /></a>
   </p>
 </div>
 
@@ -57,7 +50,7 @@
 > **Node.js 20.18.0 or newer is required**
 
 ```sh-session
-npm install discord.js-selfbot-v13@latest
+npm install github:monster-temp/discord.js-selfbot-v13
 ```
 
 ## Example
@@ -70,8 +63,18 @@ client.on('ready', async () => {
   console.log(`${client.user.username} is ready!`);
 })
 
-client.login('token');
+client.login(process.env.DISCORD_TOKEN).catch(error => {
+  console.error(error.code, error.message);
+});
 ```
+
+## Authentication changes
+
+- Refreshed the default client version information using [Discord's public web build](https://discord.com/app) and [Chrome's release metadata](https://versionhistory.googleapis.com/v1/chrome/platforms/win/channels/stable/versions?pageSize=1) on December 23, 2026.
+- Keep the user agent consistent between HTTP requests and the gateway when configured through either existing option.
+- Validate empty credentials before connecting, avoid logging token fragments, and stop reconnecting after the gateway rejects authentication.
+
+Run `npm run test:auth` for the local authentication regression tests. These tests use dummy credentials. Live Discord authentication has yet to be verified.
 
 ## Get Token ?
 
