@@ -5,9 +5,9 @@ const crypto = require('node:crypto');
 const EventEmitter = require('node:events');
 const { StringDecoder } = require('node:string_decoder');
 const { setTimeout } = require('node:timers');
-const { fetch } = require('undici');
 const WebSocket = require('ws');
 const { UserAgent } = require('./Constants');
+const { fetch } = require('./HTTP');
 const Options = require('./Options');
 
 const defaultClientOptions = Options.createDefault();
@@ -335,7 +335,7 @@ class DiscordAuthWebsocket extends EventEmitter {
         'Sec-Fetch-Mode': 'cors',
         'Sec-Fetch-Site': 'same-origin',
         'X-Debug-Options': 'bugReporterEnabled',
-        'X-Super-Properties': `${Buffer.from(JSON.stringify(defaultClientOptions.ws.properties), 'ascii').toString(
+        'X-Super-Properties': `${Buffer.from(JSON.stringify(defaultClientOptions.ws.properties), 'utf8').toString(
           'base64',
         )}`,
         'X-Discord-Locale': 'en-US',

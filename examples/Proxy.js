@@ -16,11 +16,9 @@ const client = new Discord.Client({
   },
   http: {
     // API Proxy
-    // Read more: https://github.com/nodejs/undici/blob/main/docs/docs/api/ProxyAgent.md
-    // agent: ProxyAgentOptions
-    agent: 'my.proxy.server',
-    // or new URL('my.proxy.server')
-    // or { uri: 'my.proxy.server' }
+    agent: 'http://my.proxy.server:8080',
+    // or new URL('http://my.proxy.server:8080')
+    // or { uri: 'http://my.proxy.server:8080' }
   },
 });
 

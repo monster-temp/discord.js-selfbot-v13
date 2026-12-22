@@ -1,12 +1,9 @@
 'use strict';
 
 const Buffer = require('node:buffer').Buffer;
+const { buffer: consumeBuffer } = require('node:stream/consumers');
 const { setTimeout } = require('node:timers');
-const { FormData, buildConnector, Client, ProxyAgent } = require('undici');
-const { BrowserVersion, UserAgent, ciphers } = require('../util/Constants');
-const Util = require('../util/Util');
-
-let agent = null;
+const { BrowserVersion, UserAgent } = require('../util/Constants');
 
 class APIRequest {
   constructor(rest, method, path, options) {
@@ -31,21 +28,7 @@ class APIRequest {
     this.path = `${path}${queryString && `?${queryString}`}`;
   }
 
-  make(captchaKey, captchaRqToken) {
-    if (!agent) {
-      const r_ = Util.checkUndiciProxyAgent(this.client.options.http.agent);
-      if (!r_) {
-        agent = new Client('https://discord.com', {
-          connect: buildConnector({ ciphers: ciphers.join(':') }),
-        });
-      } else {
-        agent = new ProxyAgent({
-          ...r_,
-          ciphers: ciphers.join(':'),
-        });
-      }
-    }
-
+  async make(captchaKey, captchaRqToken) {
     const API =
       this.options.versioned === false
         ? this.client.options.http.api
@@ -108,25 +91,8 @@ class APIRequest {
 
     let body;
     if (this.options.files?.length) {
-      body = new FormData();
-      for (const [index, file] of this.options.files.entries()) {
-        // Why undici#FormData doesn't support file stream?
-        // Hacky way to support file stream
-        if (file?.file) {
-          body.set(file.key ?? `files[${index}]`, {
-            [Symbol.toStringTag]: 'File',
-            name: file.name,
-            stream: () => file.file,
-          });
-        }
-      }
-      if (typeof this.options.data !== 'undefined') {
-        if (this.options.dontUsePayloadJSON) {
-          for (const [key, value] of Object.entries(this.options.data)) body.append(key, value);
-        } else {
-          body.append('payload_json', JSON.stringify(this.options.data));
-        }
-      }
+      this.multipartBody ??= this.makeMultipartBody();
+      body = await this.multipartBody;
       // eslint-disable-next-line eqeqeq
     } else if (this.options.data != null) {
       if (this.options.usePayloadJSON) {
@@ -142,15 +108,37 @@ class APIRequest {
     const timeout = setTimeout(() => controller.abort(), this.client.options.restRequestTimeout).unref();
     return this.rest
       .fetch(url, {
-        method: this.method.toUpperCase(), // Undici doesn't normalize "patch" into "PATCH" (which surprisingly follows the spec).
+        method: this.method.toUpperCase(),
         headers,
         body,
         signal: controller.signal,
         redirect: 'follow',
-        dispatcher: agent,
-        credentials: 'include',
       })
       .finally(() => clearTimeout(timeout));
+  }
+
+  async makeMultipartBody() {
+    const body = new FormData();
+    const files = await Promise.all(
+      this.options.files.map(async file => {
+        if (!file?.file) return null;
+        if (file.file instanceof Blob) return file.file;
+        const contents =
+          Buffer.isBuffer(file.file) || ArrayBuffer.isView(file.file) ? file.file : await consumeBuffer(file.file);
+        return new Blob([contents]);
+      }),
+    );
+    for (const [index, file] of this.options.files.entries()) {
+      if (files[index]) body.set(file.key ?? `files[${index}]`, files[index], file.name ?? 'attachment');
+    }
+    if (typeof this.options.data !== 'undefined') {
+      if (this.options.dontUsePayloadJSON) {
+        for (const [key, value] of Object.entries(this.options.data)) body.append(key, value);
+      } else {
+        body.append('payload_json', JSON.stringify(this.options.data));
+      }
+    }
+    return body;
   }
 }
 

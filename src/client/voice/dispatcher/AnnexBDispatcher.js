@@ -20,12 +20,23 @@ Please use the @dank074/discord-video-stream library for the best support.
 const { Buffer } = require('buffer');
 const VideoDispatcher = require('./VideoDispatcher');
 const Util = require('../../../util/Util');
-const { H264Helpers, H265Helpers } = require('../player/processing/AnnexBNalSplitter');
+const { H264Helpers, H265Helpers, toAnnexB, fromAnnexB } = require('../player/processing/AnnexBNalSplitter');
 
 class AnnexBDispatcher extends VideoDispatcher {
   constructor(player, highWaterMark = 12, streams, fps, nalFunctions, payloadType) {
     super(player, highWaterMark, streams, fps, payloadType);
     this._nalFunctions = nalFunctions;
+  }
+
+  _encryptFrame(frame) {
+    if (!this.player.voiceConnection.dave?.enabled) return frame;
+    try {
+      const encrypted = super._encryptFrame(toAnnexB(frame, this._nalFunctions));
+      return encrypted && fromAnnexB(encrypted);
+    } catch {
+      this.emit('debug', 'Invalid video frame; dropping frame');
+      return null;
+    }
   }
 
   _codecCallback(frame) {

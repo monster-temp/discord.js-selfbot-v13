@@ -221,6 +221,12 @@ exports.VoiceStatus = {
  * * SEARCH_RECENT_MEMBERS: 35 => ~ Opcode 8 (Member Safety)
  * * REQUEST_CHANNEL_STATUSES: 36 => Request Voice Channel status.
  * * GUILD_SUBSCRIPTIONS_BULK: 37 => ~ Opcode 14
+ * * GUILD_CHANNELS_RESYNC: 38
+ * * REQUEST_CHANNEL_MEMBER_COUNT: 39
+ * * QOS_HEARTBEAT: 40
+ * * UPDATE_TIME_SPENT_SESSION_ID: 41
+ * * LOBBY_VOICE_SERVER_PING: 42
+ * * REQUEST_CHANNEL_INFO: 43
  * @typedef {Object<string, number>} Opcodes
  */
 exports.Opcodes = {
@@ -261,7 +267,12 @@ exports.Opcodes = {
   SEARCH_RECENT_MEMBERS: 35, // Payload: { guild_id: string, query: string, continuation_token?: Snowflake }
   REQUEST_CHANNEL_STATUSES: 36, // Payload: { guild_id: string } | Response: CHANNEL_STATUSES | { guild_id, channels: { status, id }[] }
   GUILD_SUBSCRIPTIONS_BULK: 37, // Payload: { subscriptions: Object<guild_id, { Payload_op14 - guild_id }> } | Response: Opcode 14
-  // Updated: 23/1/2024
+  GUILD_CHANNELS_RESYNC: 38,
+  REQUEST_CHANNEL_MEMBER_COUNT: 39,
+  QOS_HEARTBEAT: 40,
+  UPDATE_TIME_SPENT_SESSION_ID: 41,
+  LOBBY_VOICE_SERVER_PING: 42,
+  REQUEST_CHANNEL_INFO: 43,
 };
 
 /**
@@ -278,12 +289,28 @@ exports.VoiceOpcodes = {
   RESUME: 7,
   HELLO: 8,
   RESUMED: 9,
+  CLIENTS_CONNECT: 11,
   SOURCES: 12,
   CLIENT_DISCONNECT: 13,
   SESSION_UPDATE: 14,
   MEDIA_SINK_WANTS: 15,
   VOICE_BACKEND_VERSION: 16,
   CHANNEL_OPTIONS_UPDATE: 17,
+  CLIENT_FLAGS: 18,
+  SPEED_TEST: 19,
+  CLIENT_PLATFORM: 20,
+  DAVE_PREPARE_TRANSITION: 21,
+  DAVE_EXECUTE_TRANSITION: 22,
+  DAVE_TRANSITION_READY: 23,
+  DAVE_PREPARE_EPOCH: 24,
+  MLS_EXTERNAL_SENDER: 25,
+  MLS_KEY_PACKAGE: 26,
+  MLS_PROPOSALS: 27,
+  MLS_COMMIT_WELCOME: 28,
+  MLS_ANNOUNCE_COMMIT_TRANSITION: 29,
+  MLS_WELCOME: 30,
+  MLS_INVALID_COMMIT_WELCOME: 31,
+  NO_ROUTE: 32,
 };
 
 /**

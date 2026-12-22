@@ -10,27 +10,6 @@ module.exports = (client, { d: data }) => {
     }
     case 'AGREEMENTS': {
       msg = 'You need to accept the new Terms of Service and Privacy Policy.';
-      // https://discord.com/api/v9/users/@me/agreements
-      client.api
-        .users('@me')
-        .agreements.patch({
-          data: {
-            terms: true,
-            privacy: true,
-          },
-        })
-        .then(() => {
-          client.emit(
-            'debug',
-            '[USER_REQUIRED_ACTION] Successfully accepted the new Terms of Service and Privacy Policy.',
-          );
-        })
-        .catch(e => {
-          client.emit(
-            'debug',
-            `[USER_REQUIRED_ACTION] Failed to accept the new Terms of Service and Privacy Policy: ${e}`,
-          );
-        });
       break;
     }
     case 'REQUIRE_CAPTCHA': {

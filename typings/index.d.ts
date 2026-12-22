@@ -69,7 +69,6 @@ import {
 import { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { AgentOptions } from 'node:https';
-import { Response, ProxyAgent } from 'undici';
 import { Readable, Writable, Stream } from 'node:stream';
 import { MessagePort, Worker } from 'node:worker_threads';
 import { authenticator } from 'otplib';
@@ -1157,6 +1156,7 @@ export class VoiceConnection extends EventEmitter {
   public videoStatus: boolean;
   public status: VoiceStatus;
   public readonly voice: VoiceState | null;
+  public readonly voicePrivacyCode: string | null;
   public voiceManager: ClientVoiceManager;
   public videoCodec: VideoCodec;
   public streamConnection: StreamConnection | null;
@@ -6292,12 +6292,28 @@ export interface ConstantsVoiceOpcodes {
   RESUME: 7;
   HELLO: 8;
   RESUMED: 9;
+  CLIENTS_CONNECT: 11;
   SOURCES: 12;
   CLIENT_DISCONNECT: 13;
   SESSION_UPDATE: 14;
   MEDIA_SINK_WANTS: 15;
   VOICE_BACKEND_VERSION: 16;
   CHANNEL_OPTIONS_UPDATE: 17;
+  CLIENT_FLAGS: 18;
+  SPEED_TEST: 19;
+  CLIENT_PLATFORM: 20;
+  DAVE_PREPARE_TRANSITION: 21;
+  DAVE_EXECUTE_TRANSITION: 22;
+  DAVE_TRANSITION_READY: 23;
+  DAVE_PREPARE_EPOCH: 24;
+  MLS_EXTERNAL_SENDER: 25;
+  MLS_KEY_PACKAGE: 26;
+  MLS_PROPOSALS: 27;
+  MLS_COMMIT_WELCOME: 28;
+  MLS_ANNOUNCE_COMMIT_TRANSITION: 29;
+  MLS_WELCOME: 30;
+  MLS_INVALID_COMMIT_WELCOME: 31;
+  NO_ROUTE: 32;
 }
 
 export interface ConstantsOpcodes {
@@ -6338,6 +6354,12 @@ export interface ConstantsOpcodes {
   SEARCH_RECENT_MEMBERS: 35;
   REQUEST_CHANNEL_STATUSES: 36;
   GUILD_SUBSCRIPTIONS_BULK: 37;
+  GUILD_CHANNELS_RESYNC: 38;
+  REQUEST_CHANNEL_MEMBER_COUNT: 39;
+  QOS_HEARTBEAT: 40;
+  UPDATE_TIME_SPENT_SESSION_ID: 41;
+  LOBBY_VOICE_SERVER_PING: 42;
+  REQUEST_CHANNEL_INFO: 43;
 }
 
 export interface ConstantsShardEvents {
@@ -7081,8 +7103,14 @@ export interface HTTPErrorData {
   headers?: Record<string, string>;
 }
 
+export interface HTTPProxyOptions {
+  uri: string | URL;
+  token?: string;
+  auth?: string;
+}
+
 export interface HTTPOptions {
-  agent?: Omit<ProxyAgent.Options, 'keepAlive'>;
+  agent?: string | URL | HTTPProxyOptions;
   api?: string;
   version?: number;
   host?: string;

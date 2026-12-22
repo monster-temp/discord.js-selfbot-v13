@@ -13,7 +13,7 @@
 
 ## About
 
-<strong>Welcome to `discord.js-selfbot-v13@v3.7`, based on `discord.js@13.17` and backport `discord.js@14.21.0`</strong>
+<strong>Welcome to `discord.js-selfbot-v13@v3.8`, based on `discord.js@13.17` and backport `discord.js@14.21.0`</strong>
 
 - discord.js-selfbot-v13 is a [Node.js](https://nodejs.org) module that allows user accounts to interact with the Discord API v9.
 
@@ -74,7 +74,18 @@ client.login(process.env.DISCORD_TOKEN).catch(error => {
 - Keep the user agent consistent between HTTP requests and the gateway when configured through either existing option.
 - Validate empty credentials before connecting, avoid logging token fragments, and stop reconnecting after the gateway rejects authentication.
 
-Run `npm run test:auth` for the local authentication regression tests. These tests use dummy credentials. Live Discord authentication has yet to be verified.
+The fork uses [Impit](https://github.com/apify/impit) for HTTP and [tough-cookie](https://github.com/salesforce/tough-cookie) for each client's cookie jar. Authentication was verified against Discord on December 23, 2026 using the gateway and a read-only authenticated REST request.
+
+## Voice and protocol updates
+
+- Voice calls now negotiate DAVE end-to-end encryption using [Davey](https://github.com/Snazzah/davey) and the [Discord voice protocol](https://docs.discord.com/developers/topics/voice-connections). Audio frames are encrypted before RTP packetization and decrypted after transport decryption. Outgoing supported video codecs also use DAVE frame encryption.
+- Voice gateway v9 is used for calls and for stream connections that supply an RTC channel ID. Endpoints containing paths and explicit ports are preserved. Close code 4017 reports the encryption requirement without reconnecting repeatedly.
+- The public `voicePrivacyCode` property reports the privacy code when an encrypted group has been established. Receiving encrypted video is unsupported.
+- Gateway opcodes 38–43 and the updated voice opcodes are exposed in JavaScript and TypeScript.
+- Voice transport encryption shares one nonce counter across audio and video, and no voice tokens or encryption keys are written to debug output.
+- Required account actions, including new agreements, are reported for the account owner to handle.
+
+Run `npm test` for the authentication and protocol regression tests, lint, documentation and TypeScript checks. The DAVE implementation has local coverage for key package generation, message handling and frame processing. Live voice-call operation has yet to be verified.
 
 ## Get Token ?
 

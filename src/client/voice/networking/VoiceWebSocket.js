@@ -1,10 +1,12 @@
 'use strict';
 
 const EventEmitter = require('events');
+const { Buffer } = require('node:buffer');
 const { setTimeout, setInterval } = require('node:timers');
+const DAVESession = require('./DAVESession');
 const WebSocket = require('../../../WebSocket');
 const { Error } = require('../../../errors');
-const { Opcodes, VoiceOpcodes } = require('../../../util/Constants');
+const { VoiceOpcodes } = require('../../../util/Constants');
 
 /**
  * Represents a Voice Connection's WebSocket.
@@ -29,7 +31,9 @@ class VoiceWebSocket extends EventEmitter {
     this._sequenceNumber = -1;
 
     this.dead = false;
-    this.connection.on('closing', this.shutdown.bind(this));
+    this.externalSender = null;
+    this.onClosing = this.shutdown.bind(this);
+    this.connection.on('closing', this.onClosing);
   }
 
   /**
@@ -44,6 +48,7 @@ class VoiceWebSocket extends EventEmitter {
   shutdown() {
     this.emit('debug', `[WS] shutdown requested`);
     this.dead = true;
+    this.connection.removeListener('closing', this.onClosing);
     this.reset();
   }
 
@@ -53,6 +58,10 @@ class VoiceWebSocket extends EventEmitter {
   reset() {
     this.emit('debug', `[WS] reset requested`);
     if (this.ws) {
+      this.ws.onclose = null;
+      this.ws.onmessage = null;
+      this.ws.onopen = null;
+      this.ws.onerror = () => {};
       if (this.ws.readyState !== WebSocket.CLOSED) this.ws.close();
       this.ws = null;
     }
@@ -72,12 +81,18 @@ class VoiceWebSocket extends EventEmitter {
     }
 
     this.attempts++;
+    this._sequenceNumber = -1;
+    this.externalSender = null;
+    this.connection.resetMediaSession();
 
     /**
      * The actual WebSocket used to connect to the Voice WebSocket Server.
      * @type {WebSocket}
      */
-    this.ws = WebSocket.create(`wss://${this.connection.authentication.endpoint}/`, { v: 8 });
+    this.ws = WebSocket.create(`wss://${this.connection.authentication.endpoint}`, {
+      v: this.connection.voiceGatewayVersion,
+      encoding: 'json',
+    });
     this.emit('debug', `[WS] connecting, ${this.attempts} attempts, ${this.ws.url}`);
     this.ws.onopen = this.onOpen.bind(this);
     this.ws.onmessage = this.onMessage.bind(this);
@@ -87,13 +102,13 @@ class VoiceWebSocket extends EventEmitter {
 
   /**
    * Sends data to the WebSocket if it is open.
-   * @param {string} data The data to send to the WebSocket
-   * @returns {Promise<string>}
+   * @param {string|Buffer} data The data to send to the WebSocket
+   * @returns {Promise<string|Buffer>}
    */
   send(data) {
-    this.emit('debug', `[WS] >> ${data}`);
+    this.emit('debug', `[WS] >> ${Buffer.byteLength(data)} bytes`);
     return new Promise((resolve, reject) => {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) throw new Error('WS_NOT_OPEN', data);
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) throw new Error('WS_NOT_OPEN', 'voice packet');
       this.ws.send(data, null, error => {
         if (error) reject(error);
         else resolve(data);
@@ -111,19 +126,25 @@ class VoiceWebSocket extends EventEmitter {
     return this.send(packet);
   }
 
+  sendBinary(opcode, payload) {
+    return this.send(Buffer.concat([Buffer.from([opcode]), payload]));
+  }
+
   /**
    * Called whenever the WebSocket opens.
    */
   onOpen() {
     this.emit('debug', `[WS] opened at gateway ${this.connection.authentication.endpoint}`);
     this.sendPacket({
-      op: Opcodes.DISPATCH,
+      op: VoiceOpcodes.IDENTIFY,
       d: {
         server_id: this.connection.serverId || this.connection.channel.guild?.id || this.connection.channel.id,
+        channel_id: this.connection.voiceGatewayVersion >= 9 ? this.connection.voiceGatewayChannelId : undefined,
         user_id: this.client.user.id,
         token: this.connection.authentication.token,
         session_id: this.connection.authentication.sessionId,
-        streams: [{ type: 'screen', rid: '100', quality: 100 }],
+        max_dave_protocol_version: DAVESession.maxVersion,
+        streams: [{ type: this.connection.serverId ? 'screen' : 'video', rid: '100', quality: 100 }],
         video: true,
       },
     }).catch(() => {
@@ -138,6 +159,7 @@ class VoiceWebSocket extends EventEmitter {
    */
   onMessage(event) {
     try {
+      if (typeof event.data !== 'string') return this.onBinaryPacket(Buffer.from(event.data));
       return this.onPacket(WebSocket.unpack(event.data, 'json'));
     } catch (error) {
       return this.onError(error);
@@ -150,7 +172,19 @@ class VoiceWebSocket extends EventEmitter {
    */
   onClose(event) {
     this.emit('debug', `[WS] closed with code ${event.code} and reason: ${event.reason}`);
-    if (!this.dead) setTimeout(this.connect.bind(this), this.attempts * 1000).unref();
+    this.clearHeartbeat();
+    if (this.dead) return;
+    this.connection.resetMediaSession();
+    if (event.code === 4017) {
+      this.dead = true;
+      try {
+        this.connection.authenticateFailed('VOICE_DAVE_REQUIRED');
+      } finally {
+        this.connection.disconnect();
+      }
+      return;
+    }
+    setTimeout(this.connect.bind(this), this.attempts * 1000).unref();
   }
 
   /**
@@ -158,6 +192,7 @@ class VoiceWebSocket extends EventEmitter {
    * @param {Error} error The error that occurred
    */
   onError(error) {
+    if (this.dead) return;
     this.emit('debug', `[WS] Error: ${error}`);
     this.emit('error', error);
   }
@@ -167,8 +202,8 @@ class VoiceWebSocket extends EventEmitter {
    * @param {Object} packet The received packet
    */
   onPacket(packet) {
-    this.emit('debug', `[WS] << ${JSON.stringify(packet)}`);
-    if (packet.seq) this._sequenceNumber = packet.seq;
+    this.emit('debug', `[WS] << opcode ${packet.op}`);
+    if (Number.isInteger(packet.seq)) this._sequenceNumber = packet.seq;
     switch (packet.op) {
       case VoiceOpcodes.HELLO:
         this.setHeartbeat(packet.d.heartbeat_interval);
@@ -185,6 +220,7 @@ class VoiceWebSocket extends EventEmitter {
       /* eslint-disable no-case-declarations */
       case VoiceOpcodes.SESSION_DESCRIPTION:
         packet.d.secret_key = new Uint8Array(packet.d.secret_key);
+        if (packet.d.secret_key.length !== 32) throw new RangeError('Invalid voice transport encryption key');
         /**
          * Emitted once the Voice Websocket receives a description of this voice session.
          * @param {Object} packet The received packet
@@ -192,14 +228,14 @@ class VoiceWebSocket extends EventEmitter {
          */
         this.emit('sessionDescription', packet.d);
         break;
-      case VoiceOpcodes.CLIENT_CONNECT:
-        this.connection.ssrcMap.set(+packet.d.audio_ssrc, {
-          userId: packet.d.user_id,
-          speaking: 0,
-          hasVideo: Boolean(packet.d.video_ssrc),
-        });
+      case VoiceOpcodes.CLIENTS_CONNECT:
+        for (const userId of packet.d.user_ids ?? []) this.connection.connectedClients.add(userId);
         break;
       case VoiceOpcodes.CLIENT_DISCONNECT:
+        this.connection.connectedClients.delete(packet.d.user_id);
+        for (const [ssrc, user] of this.connection.ssrcMap) {
+          if (user.userId === packet.d.user_id) this.connection.ssrcMap.delete(ssrc);
+        }
         const streamInfo = this.connection.receiver && this.connection.receiver.packets.streams.get(packet.d.user_id);
         if (streamInfo) {
           this.connection.receiver.packets.streams.delete(packet.d.user_id);
@@ -207,6 +243,7 @@ class VoiceWebSocket extends EventEmitter {
         }
         break;
       case VoiceOpcodes.SPEAKING:
+        if (packet.d.user_id) this.connection.connectedClients.add(packet.d.user_id);
         /**
          * Emitted whenever a speaking packet is received.
          * @param {Object} data
@@ -215,12 +252,22 @@ class VoiceWebSocket extends EventEmitter {
         this.emit('startSpeaking', packet.d);
         break;
       case VoiceOpcodes.SOURCES:
+        if (packet.d.user_id) this.connection.connectedClients.add(packet.d.user_id);
         /**
          * Emitted whenever a streaming packet is received.
          * @param {Object} data
          * @event VoiceWebSocket#startStreaming
          */
         this.emit('startStreaming', packet.d);
+        break;
+      case VoiceOpcodes.DAVE_PREPARE_TRANSITION:
+        if (this.connection.dave?.prepareTransition(packet.d)) this.transitionReady(packet.d.transition_id);
+        break;
+      case VoiceOpcodes.DAVE_EXECUTE_TRANSITION:
+        this.connection.dave?.executeTransition(packet.d.transition_id);
+        break;
+      case VoiceOpcodes.DAVE_PREPARE_EPOCH:
+        this.connection.dave?.prepareEpoch(packet.d);
         break;
       default:
         /**
@@ -230,6 +277,41 @@ class VoiceWebSocket extends EventEmitter {
          */
         this.emit('unknownPacket', packet);
         break;
+    }
+  }
+
+  transitionReady(id) {
+    this.sendPacket({ op: VoiceOpcodes.DAVE_TRANSITION_READY, d: { transition_id: id } }).catch(error =>
+      this.onError(error),
+    );
+  }
+
+  onBinaryPacket(packet) {
+    if (packet.length < 3) throw new RangeError('Malformed voice gateway binary packet');
+    this._sequenceNumber = packet.readUInt16BE(0);
+    const opcode = packet.readUInt8(2);
+    const payload = packet.subarray(3);
+    const { dave, connectedClients } = this.connection;
+    this.emit('debug', `[WS] << binary opcode ${opcode}`);
+
+    switch (opcode) {
+      case VoiceOpcodes.MLS_EXTERNAL_SENDER:
+        this.externalSender = Buffer.from(payload);
+        dave?.setExternalSender(payload);
+        break;
+      case VoiceOpcodes.MLS_PROPOSALS: {
+        const reply = dave?.processProposals(payload, connectedClients);
+        if (reply) this.sendBinary(VoiceOpcodes.MLS_COMMIT_WELCOME, reply).catch(error => this.onError(error));
+        break;
+      }
+      case VoiceOpcodes.MLS_ANNOUNCE_COMMIT_TRANSITION:
+      case VoiceOpcodes.MLS_WELCOME: {
+        const id = dave?.processGroupChange(payload, connectedClients, opcode === VoiceOpcodes.MLS_WELCOME);
+        if (id != null) this.transitionReady(id);
+        break;
+      }
+      default:
+        this.emit('unknownPacket', { op: opcode, d: payload, seq: this._sequenceNumber });
     }
   }
 

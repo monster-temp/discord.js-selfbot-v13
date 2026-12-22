@@ -134,16 +134,18 @@ const Intents = require('./Intents');
  */
 
 /**
- * ProxyAgent options.
+ * HTTP proxy options. The proxy can include Basic authentication credentials.
  * @typedef {Object} ProxyAgentOptions
- * @see {@link https://github.com/nodejs/undici/blob/main/docs/docs/api/ProxyAgent.md}
+ * @property {string|URL} uri The proxy address
+ * @property {string} [token] Basic proxy authorization header
+ * @property {string} [auth] Base64-encoded proxy username and password
  */
 
 /**
  * HTTP options
  * @typedef {Object} HTTPOptions
  * @property {number} [version=9] API version to use
- * @property {ProxyAgentOptions} [agent={}] ProxyAgent options
+ * @property {string|URL|ProxyAgentOptions} [agent={}] HTTP proxy
  * @property {string} [api='https://discord.com/api'] Base URL of the API
  * @property {string} [cdn='https://cdn.discordapp.com'] Base URL of the CDN
  * @property {string} [invite='https://discord.gg'] Base URL of invites
@@ -196,6 +198,7 @@ class Options extends null {
           os: 'Windows',
           browser: 'Chrome',
           device: '',
+          device_model_name: '',
           release_channel: 'stable',
           os_version: '10',
           system_locale: 'en-US',
@@ -204,6 +207,10 @@ class Options extends null {
           browser_user_agent: UserAgent,
           browser_version: BrowserVersion,
           client_build_number: 700444,
+          referrer: '',
+          referring_domain: '',
+          referrer_current: '',
+          referring_domain_current: '',
           client_event_source: null,
           launch_signature: randomUUID(),
           client_heartbeat_session_id: randomUUID(),

@@ -5,8 +5,8 @@ const { parse } = require('node:path');
 const process = require('node:process');
 const { setTimeout } = require('node:timers');
 const { Collection } = require('@discordjs/collection');
-const { fetch } = require('undici');
 const { Colors, Events } = require('./Constants');
+const { fetch } = require('./HTTP');
 const { Error: DiscordError, RangeError, TypeError } = require('../errors');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isObject = d => typeof d === 'object' && d !== null;
@@ -872,7 +872,6 @@ class Util extends null {
       fetch(url, {
         method: 'PUT',
         body: data,
-        duplex: 'half', // Node.js v20
       })
         .then(res => {
           if (res.ok) {
@@ -905,21 +904,6 @@ class Util extends null {
    */
   static verifyProxyAgent(object) {
     return typeof object == 'object' && object.httpAgent instanceof Agent && object.httpsAgent instanceof Agent;
-  }
-
-  static checkUndiciProxyAgent(data) {
-    if (typeof data === 'string') {
-      return {
-        uri: data,
-      };
-    }
-    if (data instanceof URL) {
-      return {
-        uri: data.toString(),
-      };
-    }
-    if (typeof data === 'object' && typeof data.uri === 'string') return data;
-    return false;
   }
 
   static createPromiseInteraction(client, nonce, timeoutMs = 5_000, isHandlerDeferUpdate = false, parent) {
@@ -995,6 +979,10 @@ class Util extends null {
    */
   static getPayloadType(codecName) {
     return payloadTypes.find(p => p.name === codecName).payload_type;
+  }
+
+  static getPayloadName(payloadType) {
+    return payloadTypes.find(payload => payload.payload_type === payloadType)?.name;
   }
 
   static getSDPCodecName(portUdpH264, portUdpH265, portUdpOpus) {

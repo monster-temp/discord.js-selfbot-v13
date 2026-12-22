@@ -4,6 +4,8 @@ const { Buffer } = require('node:buffer');
 const crypto = require('node:crypto');
 const { Writable } = require('node:stream');
 const { setTimeout } = require('node:timers');
+const { VoiceStatus } = require('../../../util/Constants');
+const Util = require('../../../util/Util');
 const secretbox = require('../util/Secretbox');
 
 const MAX_UINT_16 = 2 ** 16 - 1;
@@ -33,7 +35,6 @@ class BaseDispatcher extends Writable {
     this.payloadType = payloadType;
     this.extensionEnabled = extensionEnabled;
 
-    this._nonce = 0;
     this._nonceBuffer = null;
 
     /**
@@ -115,12 +116,25 @@ class BaseDispatcher extends Writable {
         this.resume();
       }, 10_000).unref();
     }
-    if (this.getTypeDispatcher() === 'video') {
-      this._codecCallback(chunk);
-    } else {
-      this._playChunk(chunk);
+    const frame = this._encryptFrame(chunk);
+    if (frame) {
+      if (this.getTypeDispatcher() === 'video') {
+        this._codecCallback(frame);
+      } else {
+        this._playChunk(frame);
+      }
     }
     this._step(done);
+  }
+
+  _encryptFrame(frame) {
+    const { dave } = this.player.voiceConnection;
+    try {
+      return dave ? dave.encrypt(frame, Util.getPayloadName(this.payloadType)) : frame;
+    } catch {
+      this.emit('debug', 'DAVE frame encryption failed; dropping frame');
+      return null;
+    }
   }
 
   _destroy(err, cb) {
@@ -235,6 +249,7 @@ class BaseDispatcher extends Writable {
   _playChunk(chunk, isLastPacket = false) {
     if (
       (this.player.dispatcher !== this && this.player.videoDispatcher !== this) ||
+      this.player.voiceConnection.status !== VoiceStatus.CONNECTED ||
       !this.player.voiceConnection.authentication.secret_key
     ) {
       return;
@@ -305,14 +320,14 @@ class BaseDispatcher extends Writable {
   }
 
   _encrypt(buffer, additionalData) {
-    const { secret_key, mode } = this.player.voiceConnection.authentication;
-    // Both supported encryption methods want the nonce to be an incremental integer
-    this._nonce++;
-    if (this._nonce > MAX_UINT_32) this._nonce = 0;
-    if (!this._nonceBuffer) {
+    const connection = this.player.voiceConnection;
+    const { secret_key, mode } = connection.authentication;
+    const nonceLength = mode === 'aead_aes256_gcm_rtpsize' ? 12 : 24;
+    if (this._nonceBuffer?.length !== nonceLength) {
       this.resetNonceBuffer();
     }
-    this._nonceBuffer.writeUInt32BE(this._nonce, 0);
+    // Audio and video share a transport key, so the nonce counter belongs to the connection.
+    this._nonceBuffer.writeUInt32BE(connection.nextTransportNonce(), 0);
 
     // 4 extra bytes of padding on the end of the encrypted packet
     const noncePadding = this._nonceBuffer.slice(0, 4);

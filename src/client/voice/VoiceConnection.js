@@ -1,9 +1,11 @@
 'use strict';
 
 const EventEmitter = require('events');
+const { Buffer } = require('node:buffer');
 const { getCiphers } = require('node:crypto');
 const { setTimeout } = require('node:timers');
 const { Collection } = require('@discordjs/collection');
+const DAVESession = require('./networking/DAVESession');
 const VoiceUDP = require('./networking/VoiceUDPClient');
 const VoiceWebSocket = require('./networking/VoiceWebSocket');
 const MediaPlayer = require('./player/MediaPlayer');
@@ -126,6 +128,11 @@ class VoiceConnection extends EventEmitter {
      */
     this._speaking = new Map();
 
+    this.dave = null;
+    this.connectedClients = new Set();
+    this.transportNonce = 0;
+    this.transportKey = null;
+
     /**
      * Object that wraps contains the `ws` and `udp` sockets of this voice connection
      * @type {Object}
@@ -175,6 +182,41 @@ class VoiceConnection extends EventEmitter {
    */
   get client() {
     return this.voiceManager.client;
+  }
+
+  get voiceGatewayVersion() {
+    return this.serverId && !this.rtcChannelId ? 8 : 9;
+  }
+
+  get voiceGatewayChannelId() {
+    return this.rtcChannelId ?? this.channel.id;
+  }
+
+  get daveGroupId() {
+    return this.serverId ? (BigInt(this.serverId) - 1n).toString() : this.channel.id;
+  }
+
+  /**
+   * The privacy code of the established end-to-end encrypted call.
+   * @type {?string}
+   * @readonly
+   */
+  get voicePrivacyCode() {
+    return this.dave?.privacyCode ?? null;
+  }
+
+  nextTransportNonce() {
+    if (this.transportNonce >= 0xffffffff) throw new RangeError('Voice transport nonce exhausted; reconnect to rekey.');
+    return ++this.transportNonce;
+  }
+
+  resetMediaSession() {
+    this.dave?.destroy();
+    this.dave = null;
+    this.connectedClients.clear();
+    this.ssrcMap.clear();
+    delete this.authentication.secret_key;
+    if (this.status === VoiceStatus.CONNECTED) this.status = VoiceStatus.RECONNECTING;
   }
 
   /**
@@ -326,7 +368,7 @@ class VoiceConnection extends EventEmitter {
    * @private
    */
   setTokenAndEndpoint(token, endpoint) {
-    this.emit('debug', `Token "${token}" and endpoint "${endpoint}"`);
+    this.emit('debug', `Voice endpoint received: ${endpoint}`);
     if (!endpoint) {
       // Signifies awaiting endpoint stage
       return;
@@ -337,7 +379,14 @@ class VoiceConnection extends EventEmitter {
       return;
     }
 
-    endpoint = endpoint.match(/([^:]*)/)[0];
+    try {
+      const url = new URL(endpoint.includes('://') ? endpoint : `wss://${endpoint}`);
+      if (url.protocol !== 'wss:' || url.username || url.password || url.hash) throw new RangeError();
+      endpoint = url.host + url.pathname + url.search;
+    } catch {
+      this.authenticateFailed('VOICE_INVALID_ENDPOINT');
+      return;
+    }
     this.emit('debug', `Endpoint resolved as ${endpoint}`);
 
     if (!endpoint) {
@@ -498,6 +547,8 @@ class VoiceConnection extends EventEmitter {
    * @private
    */
   cleanup() {
+    if (this.streamConnection && this.streamConnection !== this) this.streamConnection._disconnect();
+    for (const stream of this.streamWatchConnection.values()) stream._disconnect();
     this.player.destroy();
     this.speaking = new Speaking().freeze();
     const { ws, udp } = this.sockets;
@@ -512,7 +563,15 @@ class VoiceConnection extends EventEmitter {
       ws.shutdown();
     }
 
-    if (udp) udp.removeAllListeners('error');
+    if (udp) {
+      udp.removeAllListeners('error');
+      udp.shutdown();
+    }
+
+    this.resetMediaSession();
+    this.transportKey = null;
+    this.transportNonce = 0;
+    this.receiver.packets.destroyAllStream();
 
     this.sockets.ws = null;
     this.sockets.udp = null;
@@ -563,7 +622,8 @@ class VoiceConnection extends EventEmitter {
         break;
       }
     }
-    this.sockets.udp.createUDPSocket(data.ip);
+    this.sockets.udp.shutdown();
+    this.sockets.udp.createUDPSocket(data.ip).catch(error => this.emit('error', error));
   }
 
   /**
@@ -573,10 +633,21 @@ class VoiceConnection extends EventEmitter {
    */
   onSessionDescription(data) {
     Object.assign(this.authentication, data);
+    const key = Buffer.from(data.secret_key);
+    if (!this.transportKey?.equals(key)) {
+      this.transportKey = key;
+      this.transportNonce = 0;
+    }
+    try {
+      this.createDaveSession(data.dave_protocol_version ?? 0);
+    } catch (error) {
+      this.resetMediaSession();
+      throw error;
+    }
     this.status = VoiceStatus.CONNECTED;
     const ready = () => {
       clearTimeout(this.connectTimeout);
-      this.emit('debug', `Ready with authentication details: ${JSON.stringify(this.authentication)}`);
+      this.emit('debug', 'Voice session ready');
       /**
        * Emitted once the connection is ready, when a promise to join a voice channel resolves,
        * the connection will already be ready.
@@ -591,6 +662,23 @@ class VoiceConnection extends EventEmitter {
       const dispatcher = this.playAudio(new SingleSilence(), { type: 'opus', volume: false });
       dispatcher.once('finish', ready);
     }
+  }
+
+  createDaveSession(version) {
+    this.dave?.destroy();
+    const ws = this.sockets.ws;
+    const session = (this.dave = new DAVESession(version, this.client.user.id, this.daveGroupId));
+    session.on('keyPackage', payload => {
+      ws.sendBinary(VoiceOpcodes.MLS_KEY_PACKAGE, payload).catch(error => ws.onError(error));
+    });
+    session.on('invalidateTransition', transitionId => {
+      ws.sendPacket({ op: VoiceOpcodes.MLS_INVALID_COMMIT_WELCOME, d: { transition_id: transitionId } }).catch(error =>
+        ws.onError(error),
+      );
+    });
+    session.on('debug', message => this.emit('debug', message));
+    if (ws.externalSender) session.setExternalSender(ws.externalSender);
+    session.start();
   }
 
   onStartSpeaking({ user_id, ssrc, speaking }) {
@@ -697,8 +785,9 @@ class VoiceConnection extends EventEmitter {
               // Current user stream
               switch (event) {
                 case 'STREAM_CREATE': {
-                  this.streamConnection.setSessionId(this.authentication.sessionId);
                   this.streamConnection.serverId = data.rtc_server_id;
+                  this.streamConnection.rtcChannelId = data.rtc_channel_id;
+                  this.streamConnection.setSessionId(this.authentication.sessionId);
                   break;
                 }
                 case 'STREAM_SERVER_UPDATE': {
@@ -720,8 +809,9 @@ class VoiceConnection extends EventEmitter {
               // Watch user stream
               switch (event) {
                 case 'STREAM_CREATE': {
-                  streamConnection.setSessionId(this.authentication.sessionId);
                   streamConnection.serverId = data.rtc_server_id;
+                  streamConnection.rtcChannelId = data.rtc_channel_id;
+                  streamConnection.setSessionId(this.authentication.sessionId);
                   break;
                 }
                 case 'STREAM_SERVER_UPDATE': {
@@ -811,8 +901,9 @@ class VoiceConnection extends EventEmitter {
               // Current user stream
               switch (event) {
                 case 'STREAM_CREATE': {
-                  this.streamConnection.setSessionId(this.authentication.sessionId);
                   this.streamConnection.serverId = data.rtc_server_id;
+                  this.streamConnection.rtcChannelId = data.rtc_channel_id;
+                  this.streamConnection.setSessionId(this.authentication.sessionId);
                   break;
                 }
                 case 'STREAM_SERVER_UPDATE': {
@@ -834,8 +925,9 @@ class VoiceConnection extends EventEmitter {
               // Watch user stream
               switch (event) {
                 case 'STREAM_CREATE': {
-                  streamConnection.setSessionId(this.authentication.sessionId);
                   streamConnection.serverId = data.rtc_server_id;
+                  streamConnection.rtcChannelId = data.rtc_channel_id;
+                  streamConnection.setSessionId(this.authentication.sessionId);
                   break;
                 }
                 case 'STREAM_SERVER_UPDATE': {

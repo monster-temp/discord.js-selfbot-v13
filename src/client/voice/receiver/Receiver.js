@@ -79,6 +79,7 @@ class VoiceReceiver extends EventEmitter {
    * @returns {Recorder} The video stream for the specified user.
    */
   createVideoStream(user, output) {
+    if (this.connection.dave?.enabled) throw new Error('VOICE_DAVE_VIDEO_RECEIVE_UNSUPPORTED');
     user = this.connection.client.users.resolve(user);
     if (!user) throw new Error('VOICE_USER_MISSING');
     const stream = this.packets.makeVideoStream(user.id, output);

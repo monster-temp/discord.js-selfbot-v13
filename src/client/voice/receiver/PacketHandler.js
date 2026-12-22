@@ -30,6 +30,7 @@ class PacketHandler extends EventEmitter {
     this.streams = new Map();
     this.videoStreams = new Map();
     this.speakingTimeouts = new Map();
+    this.warnedEncryptedVideo = false;
   }
 
   getNonceBuffer() {
@@ -76,13 +77,17 @@ class PacketHandler extends EventEmitter {
     const { secret_key, mode } = this.receiver.connection.authentication;
     // Open packet
     if (!secret_key) return new Error('secret_key cannot be null or undefined');
+    if (buffer.length < 12 + AUTH_TAG_LENGTH + UNPADDED_NONCE_LENGTH) return new RangeError('Invalid voice RTP packet');
     const nonce = this.getNonceBuffer();
     // Copy the last 4 bytes of unpadded nonce to the padding of (12 - 4) or (24 - 4) bytes
     buffer.copy(nonce, 0, buffer.length - UNPADDED_NONCE_LENGTH);
 
-    let headerSize = 12;
     const first = buffer.readUint8();
+    let headerSize = 12 + (first & 0x0f) * 4;
     if ((first >> 4) & 0x01) headerSize += 4;
+    if (headerSize + AUTH_TAG_LENGTH + UNPADDED_NONCE_LENGTH > buffer.length) {
+      return new RangeError('Invalid voice RTP header');
+    }
 
     // The unencrypted RTP header contains 12 bytes, HEADER_EXTENSION and the extension size
     const header = buffer.slice(0, headerSize);
@@ -229,23 +234,47 @@ class PacketHandler extends EventEmitter {
   }
 
   push(buffer) {
+    if (buffer.length < 12 || !this.connection.authentication.secret_key) return;
     const ssrc = buffer.readUInt32BE(8);
-    let userStat, packet;
-    if (this.connection.ssrcMap.has(ssrc)) {
-      userStat = this.connection.ssrcMap.get(ssrc); // Audio_ssrc
+    const isAudio = this.connection.ssrcMap.has(ssrc);
+    const userStat = this.connection.ssrcMap.get(isAudio ? ssrc : ssrc - 1);
+    if (!userStat) return;
+    if (!isAudio && this.connection.dave?.enabled) {
+      if (!this.warnedEncryptedVideo && this.videoStreams.has(userStat.userId)) {
+        this.warnedEncryptedVideo = true;
+        this.emit('error', new Error('Receiving end-to-end encrypted video is not supported'));
+      }
+      return;
+    }
+    let packet;
+    try {
       packet = this.parseBuffer(buffer);
+      if (packet instanceof Error) return;
+      if (isAudio && this.connection.dave) {
+        if (packet.header.payloadType === Util.getPayloadType('opus')) {
+          const decrypted = this.connection.dave.decryptAudio(packet.payload, userStat.userId);
+          if (!decrypted) return;
+          packet.payload = decrypted;
+        } else if (this.connection.dave.enabled) {
+          return;
+        }
+      }
+    } catch {
+      return; // Malformed or unauthenticated RTP datagrams must not escape the UDP receive callback.
+    }
+    if (isAudio) {
       this.audioReceiver(ssrc, userStat, packet);
       this.audioReceiverForStream(ssrc, userStat, packet);
-    } else if (this.connection.ssrcMap.has(ssrc - 1)) {
-      userStat = this.connection.ssrcMap.get(ssrc - 1); // Video_ssrc
-      packet = this.parseBuffer(buffer);
+    } else {
       this.videoReceiver(ssrc, userStat, packet);
     }
-    if (userStat && !(packet instanceof Error)) this.receiver.emit('receiverData', userStat, packet);
+    this.receiver.emit('receiverData', userStat, packet);
   }
 
   // When udp connection is closed (STREAM_DELETE), destroy all streams (Memory leak)
   destroyAllStream() {
+    for (const timeout of this.speakingTimeouts.values()) clearTimeout(timeout);
+    this.speakingTimeouts.clear();
     for (const stream of this.streams.values()) {
       stream.stream.destroy();
     }

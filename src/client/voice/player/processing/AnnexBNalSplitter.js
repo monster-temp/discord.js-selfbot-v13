@@ -116,6 +116,9 @@ const H264Helpers = {
   isAUD(unitType) {
     return unitType === H264NalUnitTypes.AccessUnitDelimiter;
   },
+  removedEpbs(unitType) {
+    return unitType === H264NalUnitTypes.SPS || unitType === H264NalUnitTypes.SEI;
+  },
 };
 
 const H265Helpers = {
@@ -128,11 +131,80 @@ const H265Helpers = {
   isAUD(unitType) {
     return unitType === H265NalUnitTypes.AUD_NUT;
   },
+  removedEpbs() {
+    return false;
+  },
 };
 
 const emptyBuffer = Buffer.allocUnsafe(0);
 const epbPrefix = Buffer.from([0x00, 0x00, 0x03]);
 const nalSuffix = Buffer.from([0x00, 0x00, 0x01]);
+const nalStartCode = Buffer.from([0, 0, 0, 1]);
+
+function findNalStart(buffer, offset = 0) {
+  const position = buffer.indexOf(nalSuffix, offset);
+  if (position === -1) return null;
+  return position > offset && buffer[position - 1] === 0
+    ? { index: position - 1, length: 4 }
+    : { index: position, length: 3 };
+}
+
+function restoreEpbs(unit) {
+  const bytes = [];
+  let zeros = 0;
+  for (const byte of unit) {
+    if (zeros >= 2 && byte <= 3) {
+      bytes.push(3);
+      zeros = 0;
+    }
+    bytes.push(byte);
+    zeros = byte === 0 ? zeros + 1 : 0;
+  }
+  return Buffer.from(bytes);
+}
+
+/**
+ * Converts length-prefixed RTP packetizer input into Annex B for frame encryption.
+ * @param {Buffer} accessUnit The length-prefixed video frame
+ * @param {Object} helpers Codec-specific NAL functions
+ * @returns {Buffer}
+ */
+function toAnnexB(accessUnit, helpers) {
+  const parts = [];
+  let offset = 0;
+  while (offset < accessUnit.length) {
+    if (accessUnit.length - offset < 4) throw new RangeError('Incomplete NAL unit length');
+    const length = accessUnit.readUInt32BE(offset);
+    offset += 4;
+    if (length === 0 || length > accessUnit.length - offset) throw new RangeError('Invalid NAL unit length');
+    const unit = accessUnit.subarray(offset, offset + length);
+    parts.push(nalStartCode, helpers.removedEpbs(helpers.getUnitType(unit)) ? restoreEpbs(unit) : unit);
+    offset += length;
+  }
+  return Buffer.concat(parts);
+}
+
+/**
+ * Returns an encrypted Annex B frame to the packetizer's length-prefixed representation.
+ * @param {Buffer} data The encrypted frame
+ * @returns {Buffer}
+ */
+function fromAnnexB(data) {
+  const parts = [];
+  let start = findNalStart(data);
+  while (start) {
+    const offset = start.index + start.length;
+    start = findNalStart(data, offset);
+    const unit = data.subarray(offset, start?.index ?? data.length);
+    if (unit.length) {
+      const prefix = Buffer.alloc(4);
+      prefix.writeUInt32BE(unit.length);
+      parts.push(prefix, unit);
+    }
+  }
+  if (!parts.length) throw new RangeError('Encrypted frame contains no NAL units');
+  return Buffer.concat(parts);
+}
 
 class AnnexBNalSplitter extends Transform {
   constructor(nalFunctions) {
@@ -164,9 +236,7 @@ class AnnexBNalSplitter extends Transform {
   }
 
   findNalStart(buf) {
-    const pos = buf.indexOf(nalSuffix);
-    if (pos === -1) return null;
-    return pos > 0 && buf[pos - 1] === 0 ? { index: pos - 1, length: 4 } : { index: pos, length: 3 };
+    return findNalStart(buf);
   }
 
   processFrame(frame) {
@@ -220,7 +290,7 @@ class H264NalSplitter extends AnnexBNalSplitter {
   }
 
   removeEpbs(frame, unitType) {
-    return unitType === H264NalUnitTypes.SPS || unitType === H264NalUnitTypes.SEI ? this.rbsp(frame) : frame;
+    return H264Helpers.removedEpbs(unitType) ? this.rbsp(frame) : frame;
   }
 }
 
@@ -241,4 +311,6 @@ module.exports = {
   H265Helpers,
   H264NalSplitter,
   H265NalSplitter,
+  toAnnexB,
+  fromAnnexB,
 };

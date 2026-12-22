@@ -352,6 +352,8 @@ class Client extends BaseClient {
     if (this.sweepMessageInterval) clearInterval(this.sweepMessageInterval);
 
     this.sweepers.destroy();
+    this.voice.connection?._disconnect();
+    this.voice.connection = null;
     this.ws.destroy();
     this.token = null;
   }

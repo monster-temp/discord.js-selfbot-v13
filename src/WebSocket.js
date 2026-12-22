@@ -29,7 +29,7 @@ exports.unpack = (data, type) => {
 
 exports.create = (gateway, query = {}, ...args) => {
   const [g, q] = gateway.split('?');
-  query.encoding = exports.encoding;
+  query.encoding ??= exports.encoding;
   query = new URLSearchParams(query);
   if (q) new URLSearchParams(q).forEach((v, k) => query.set(k, v));
   const ws = new exports.WebSocket(`${g}?${query}`, ...args);
