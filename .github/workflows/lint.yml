@@ -1,4 +1,4 @@
-name: Lint
+name: Checks
 on:
   push:
     branches: 
@@ -6,9 +6,10 @@ on:
   pull_request:
     branches: 
       - '*'
+  workflow_dispatch:
 jobs:
   eslint:
-    name: ESLint
+    name: Tests, lint and types
     runs-on: ubuntu-latest
 
     steps:

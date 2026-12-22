@@ -1,138 +1,138 @@
+<div align="center">
+
+# discord.js-selfbot-v13
+
+An open-source continuation of the original discord.js-selfbot-v13 library for Node.js, with restored authentication, an updated HTTP transport and modern voice protocol support.
+
+[![Version 3.8.0](https://img.shields.io/badge/version-3.8.0-5865F2)](package.json)
+[![Node.js 20.18.0+](https://img.shields.io/badge/node.js-20.18.0%2B-339933?logo=node.js&logoColor=white)](package.json)
+[![License GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-64748b)](LICENSE)
+[![Local tests passed](https://img.shields.io/badge/local_tests-19_passed-2ea44f)](#verification-status)
+
+[Installation](#installation) · [What's new](#whats-new-in-380) · [Documentation](docs/) · [Examples](examples/) · [Discussions](https://github.com/monster-temp/discord.js-selfbot-v13/discussions)
+
+</div>
+
 > [!IMPORTANT]
-> **This is a public continuation of the original [aiko-chan-ai repository](https://github.com/aiko-chan-ai/discord.js-selfbot-v13).** The upstream project was archived in October 2025. This fork focuses on authentication and compatibility fixes.
+> **Discord authentication is working.** Version 3.8.0 was verified against the live Discord gateway and an authenticated REST endpoint on December 23, 2026. See [verification status](#verification-status) for the current voice and protocol coverage.
 
-<div align="center">
-  <br />
-  <p>
-    <a href="https://discord.js.org"><img src="https://discord.js.org/static/logo.svg" width="546" alt="discord.js" /></a>
-  </p>
-</div>
+This project continues [aiko-chan-ai's original library](https://github.com/aiko-chan-ai/discord.js-selfbot-v13), which was archived in October 2025. It retains the familiar discord.js v13 API, including the original v14 backports, while updating the client for current Discord protocol changes.
 
 > [!CAUTION]
-> **Install this fork from this repository. Keep your Discord token private.**
-
-## About
-
-<strong>Welcome to `discord.js-selfbot-v13@v3.8`, based on `discord.js@13.17` and backport `discord.js@14.21.0`</strong>
-
-- discord.js-selfbot-v13 is a [Node.js](https://nodejs.org) module that allows user accounts to interact with the Discord API v9.
-
-
-<div align="center">
-  <p>
-    <a href="https://github.com/monster-temp/discord.js-selfbot-v13/actions"><img src="https://github.com/monster-temp/discord.js-selfbot-v13/actions/workflows/lint.yml/badge.svg" alt="Tests status" /></a>
-  </p>
-</div>
-
-> [!WARNING]
-> **I don't take any responsibility for blocked Discord accounts that used this module.**
-
-> [!CAUTION]
-> **Using this on a user account is prohibited by the [Discord TOS](https://discord.com/terms) and can lead to the account block.**
-
-### <strong>[Document Website](https://discordjs-self-v13.netlify.app/)</strong>
-
-### <strong>[Example Code](https://github.com/aiko-chan-ai/discord.js-selfbot-v13/tree/main/examples)</strong>
-
-## Features (User)
-- [x] Message
-- [x] ClientUser: Status, Activity, RemoteAuth, etc.
-- [X] Guild: Fetch Members, Join / Leave, Top emojis, etc.
-- [X] Interactions: Slash Commands, Buttons, Menu, Modal.
-- [X] Captcha & TOTP Handler
-- [X] Documentation
-- [x] Voice & Video
-- [ ] Everything
+> Discord prohibits automated user accounts under its [Terms of Service](https://discord.com/terms). Using a selfbot can result in account restrictions. Keep your account token private.
 
 ## Installation
 
-> [!NOTE]
-> **Node.js 20.18.0 or newer is required**
+Requires Node.js **20.18.0 or newer**.
 
-```sh-session
+Install or update directly from this GitHub repository.
+
+```bash
 npm install github:monster-temp/discord.js-selfbot-v13
 ```
 
-## Example
+The package name and existing `require('discord.js-selfbot-v13')` imports continue to work.
+
+### Quick start
+
+Create an `index.js` file in your project.
 
 ```js
 const { Client } = require('discord.js-selfbot-v13');
+
 const client = new Client();
 
-client.on('ready', async () => {
+client.once('ready', () => {
   console.log(`${client.user.username} is ready!`);
-})
+});
 
 client.login(process.env.DISCORD_TOKEN).catch(error => {
-  console.error(error.code, error.message);
+  console.error('Login failed:', error.code ?? error.name, error.message);
+  client.destroy();
+  process.exitCode = 1;
 });
 ```
 
-## Authentication changes
+Set `DISCORD_TOKEN` in a local `.env` file, and add `.env` to your application's `.gitignore`.
 
-- Refreshed the default client version information using [Discord's public web build](https://discord.com/app) and [Chrome's release metadata](https://versionhistory.googleapis.com/v1/chrome/platforms/win/channels/stable/versions?pageSize=1) on December 23, 2026.
-- Keep the user agent consistent between HTTP requests and the gateway when configured through either existing option.
-- Validate empty credentials before connecting, avoid logging token fragments, and stop reconnecting after the gateway rejects authentication.
-
-The fork uses [Impit](https://github.com/apify/impit) for HTTP and [tough-cookie](https://github.com/salesforce/tough-cookie) for each client's cookie jar. Authentication was verified against Discord on December 23, 2026 using the gateway and a read-only authenticated REST request.
-
-## Voice and protocol updates
-
-- Voice calls now negotiate DAVE end-to-end encryption using [Davey](https://github.com/Snazzah/davey) and the [Discord voice protocol](https://docs.discord.com/developers/topics/voice-connections). Audio frames are encrypted before RTP packetization and decrypted after transport decryption. Outgoing supported video codecs also use DAVE frame encryption.
-- Voice gateway v9 is used for calls and for stream connections that supply an RTC channel ID. Endpoints containing paths and explicit ports are preserved. Close code 4017 reports the encryption requirement without reconnecting repeatedly.
-- The public `voicePrivacyCode` property reports the privacy code when an encrypted group has been established. Receiving encrypted video is unsupported.
-- Gateway opcodes 38–43 and the updated voice opcodes are exposed in JavaScript and TypeScript.
-- Voice transport encryption shares one nonce counter across audio and video, and no voice tokens or encryption keys are written to debug output.
-- Required account actions, including new agreements, are reported for the account owner to handle.
-
-Run `npm test` for the authentication and protocol regression tests, lint, documentation and TypeScript checks. The DAVE implementation has local coverage for key package generation, message handling and frame processing. Live voice-call operation has yet to be verified.
-
-## Get Token ?
-
-- Based: [findByProps](https://discord.com/channels/603970300668805120/1085682686607249478/1085682686607249478)
-
-<strong>Run code (Discord Console - [Ctrl + Shift + I])</strong>
-
-```js
-window.webpackChunkdiscord_app.push([
-	[Symbol()],
-	{},
-	req => {
-		if (!req.c) return;
-		for (let m of Object.values(req.c)) {
-			try {
-				if (!m.exports || m.exports === window) continue;
-				if (m.exports?.getToken) return copy(m.exports.getToken());
-				for (let ex in m.exports) {
-					if (m.exports?.[ex]?.getToken && m.exports[ex][Symbol.toStringTag] !== 'IntlMessagesProxy') return copy(m.exports[ex].getToken());
-				}
-			} catch {}
-		}
-	},
-]);
-
-window.webpackChunkdiscord_app.pop();
-console.log('%cWorked!', 'font-size: 50px');
-console.log(`%cYou now have your token in the clipboard!`, 'font-size: 16px');
+```dotenv
+DISCORD_TOKEN=your_token_here
 ```
 
-## Contributing
+Start your script.
 
-- Before creating an issue, please ensure that it hasn't already been reported/suggested, and double-check the
-[documentation](https://discordjs-self-v13.netlify.app/).  
-- See [the contribution guide](https://github.com/discordjs/discord.js/blob/main/.github/CONTRIBUTING.md) if you'd like to submit a PR.
+```bash
+node --env-file=.env index.js
+```
 
-## Need help?
-Github Discussion: [Here](https://github.com/aiko-chan-ai/discord.js-selfbot-v13/discussions)
+## What's new in 3.8.0
 
-## Credits
-- [Discord.js](https://github.com/discordjs/discord.js)
+| Area | Improvements |
+| --- | --- |
+| Authentication | Updated client properties for Chrome 160 and Discord build 700444, consistent user-agent configuration, credential validation and rejected-session handling |
+| HTTP | Replaced the original Undici transport with [Impit](https://github.com/apify/impit), with per-client cookies, proxy options and repeatable multipart uploads |
+| Encrypted voice | Added [DAVE](https://docs.discord.com/developers/topics/voice-connections#end-to-end-encryption-dave-protocol) audio encryption and support for outgoing encrypted video using [Davey](https://github.com/Snazzah/davey) |
+| Voice gateway | Version 9 for calls and compatible streams, path-aware endpoints, encryption privacy codes and clear handling of close code 4017 |
+| Protocol | Gateway opcodes 38–43 and additional voice opcodes, with corresponding TypeScript declarations |
+| Account privacy | Removed credential fragments from debug logs, prevented transport nonce reuse across audio and video, and reported required account actions for the account owner |
 
-## <strong>Other project(s)
+Both Impit and Davey are pinned to exact package versions. The fork's [commit history](https://github.com/monster-temp/discord.js-selfbot-v13/commits/main/) contains the complete source changes.
 
-- 📘 [***aiko-chan-ai/DiscordBotClient***](https://github.com/aiko-chan-ai/DiscordBotClient) <br/>
-  A patched version of discord, with bot login support
+## Features
 
-## Star History
+| Feature | Examples and documentation |
+| --- | --- |
+| Messages, replies, embeds, polls and voice messages | [Basic](examples/Basic.js), [embeds](examples/Embed.js), [polls](examples/CreateAndVotePoll.js), [voice messages](examples/VoiceMessage.js) |
+| User status, Rich Presence and activities | [Rich Presence](examples/RichPresence.js), [activities](examples/ActivityMessage.js), [Samsung activity](examples/SamsungRPC.js) |
+| Account sessions, QR login and TOTP | [API declarations](typings/index.d.ts) |
+| Guild interactions and member management | [Join a guild](examples/JoinGuild.js) |
+| Slash commands, buttons, menus and modals | [Interactions](examples/SlashCommand.md) |
+| Application installation and authorization | [Authorize user apps](examples/AuthorizeUserApps.js), [add a bot](examples/AddBot.js) |
+| Voice connections, playback and recording | [Voice examples](examples/VoiceChannel/) |
+| Gateway and API proxies | [Proxy configuration](examples/Proxy.js) |
 
-[![Star History Chart](https://api.star-history.com/svg?repos=aiko-chan-ai/discord.js-selfbot-v13&type=Date)](https://star-history.com/#aiko-chan-ai/discord.js-selfbot-v13&Date)
+### Voice and video
+
+Voice connections support the DAVE protocol, which Discord uses for end-to-end encrypted calls. Audio frames are encrypted before RTP packetization. The new `connection.voicePrivacyCode` property exposes the call's privacy code once an encrypted group is established.
+
+Install FFmpeg and an Opus library such as `@discordjs/opus` or `opusscript` for audio encoding and playback. The existing `client.voice.joinChannel()` and `connection.playAudio()` interfaces are available.
+
+Receiving encrypted video is currently unsupported. Outgoing video and encrypted audio are implemented, although live voice-call verification remains pending.
+
+## Verification status
+
+| Check | Status |
+| --- | --- |
+| Live Discord gateway login and ready event | Passed on December 23, 2026 |
+| Authenticated REST request | Passed on December 23, 2026 |
+| Authentication and protocol regression tests | 19 passed |
+| JavaScript lint, documentation and TypeScript checks | Passed |
+| DAVE key package generation, transition handling and frame processing | Local tests passed |
+| Live encrypted voice calls | Pending |
+
+The tests use dummy credentials. Live authentication was verified separately with a real account through a read-only request. To run the repository's local checks:
+
+```bash
+npm install
+npm test
+```
+
+## Documentation and support
+
+- [Documentation index](docs/) and [TypeScript declarations](typings/index.d.ts)
+- [Example scripts](examples/)
+- [Report a bug](https://github.com/monster-temp/discord.js-selfbot-v13/issues/new/choose)
+- [Ask a question](https://github.com/monster-temp/discord.js-selfbot-v13/discussions)
+- [Contribute a change](https://github.com/monster-temp/discord.js-selfbot-v13/pulls)
+- [Repository checks](https://github.com/monster-temp/discord.js-selfbot-v13/actions)
+
+When reporting an issue, include the package version, Node.js version, operating system, reproduction steps and any relevant error details with credentials removed.
+
+## Credits and license
+
+- [aiko-chan-ai](https://github.com/aiko-chan-ai), the original discord.js-selfbot-v13 author.
+- [discord.js](https://github.com/discordjs/discord.js), which provides the foundation of the library.
+- [Apify Impit](https://github.com/apify/impit) and [Snazzah Davey](https://github.com/Snazzah/davey), which provide the updated HTTP and DAVE implementations.
+- [dank074 and the Discord-video-stream contributors](https://github.com/Discord-RE/Discord-video-stream) for the earlier video and stream work.
+
+The original project and its history are preserved under the [GNU General Public License v3.0](LICENSE). Historical support threads remain available in the [archived upstream discussions](https://github.com/aiko-chan-ai/discord.js-selfbot-v13/discussions).

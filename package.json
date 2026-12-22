@@ -1,7 +1,7 @@
 {
   "name": "discord.js-selfbot-v13",
   "version": "3.8.0",
-  "description": "An unofficial discord.js fork for creating selfbots",
+  "description": "Updated discord.js-selfbot-v13 fork with verified authentication, Impit HTTP and DAVE voice support",
   "main": "./src/index.js",
   "types": "./typings/index.d.ts",
   "scripts": {
@@ -44,9 +44,14 @@
     "node",
     "discord",
     "client",
-    "discordapp"
+    "discordapp",
+    "dave",
+    "impit"
   ],
   "author": "aiko-chan-ai",
+  "contributors": [
+    "monster-temp (https://github.com/monster-temp)"
+  ],
   "license": "GNU General Public License v3.0",
   "bugs": {
     "url": "https://github.com/monster-temp/discord.js-selfbot-v13/issues"
